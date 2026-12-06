@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler publish",
     "build": "echo 'No build step required - single HTML file'",
-    "test": "echo 'Run tests here'"
+    "test": "node --test"
   },
   "keywords": [
     "diet",

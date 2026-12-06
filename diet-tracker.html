@@ -392,7 +392,7 @@ body.light .sheet{box-shadow:0 -8px 40px rgba(0,0,0,.12)}
   <details style="margin-bottom:16px">
     <summary>⚙️ First time? Set up your database (30 seconds)</summary>
     <div style="padding:8px 0">
-      <div class="setup-step"><strong>1.</strong> Go to <a href="https://supabase.com" target="_blank">supabase.com</a> → your project → SQL Editor</div>
+      <div class="setup-step"><strong>1.</strong> Go to <a href="https://supabase.com" target="_blank" rel="noopener noreferrer">supabase.com</a> → your project → SQL Editor</div>
       <div class="setup-step"><strong>2.</strong> Paste and run this SQL:</div>
       <div class="sql-box">create table diet_data (
   id text primary key,
@@ -5495,7 +5495,7 @@ function renderManualMealScreen() {
           coursesHTML += `
             <div style="background:var(--b1); padding:12px; border-radius:6px; margin-bottom:12px; border-left:4px solid var(--ac);">
               <div style="color:var(--t2); font-size:13px; font-weight:600; margin-bottom:8px;">
-                ${T('course')} ${idx + 1}: ${T(course.foodType.replace('-', ''))}
+                ${T('course')} ${idx + 1}: ${esc(T(String(course.foodType ?? '').replace('-', '')))}
               </div>
               <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; font-size:11px;">
                 <div style="text-align:center;">
@@ -6298,7 +6298,7 @@ function renderToday() {
           
           ${!isMultiCourse ? `
             <div style="font-size:11px; color:var(--t3); margin-bottom:12px;">
-              <strong>${T('foodType')}:</strong> ${T(meal.questionnaire.foodType || 'other')}
+              <strong>${T('foodType')}:</strong> ${esc(T(meal.questionnaire.foodType || 'other'))}
             </div>
             ${meal.questionnaire.protein !== null ? `<div style="font-size:11px; color:var(--t3); margin-bottom:6px;"><strong>${T('protein')}:</strong> ${T(meal.questionnaire.protein === 'separate' ? 'proteinSourceSeparate' : meal.questionnaire.protein === 'mixed' ? 'proteinSourceMixed' : 'proteinSourceNo')}</div>` : ''}
             ${meal.questionnaire.cookingMethod ? `<div style="font-size:11px; color:var(--t3); margin-bottom:6px;"><strong>${T('cookingMethod')}:</strong> ${esc(meal.questionnaire.cookingMethod)}</div>` : ''}
@@ -8943,13 +8943,13 @@ function renderNotes() {
     html += `<div style="display:grid;gap:10px">`;
     [...notes].reverse().forEach((note, idx) => {
       const noteIdx = notes.length - 1 - idx;
-      const date = new Date(note.date);
+      const date = new Date(note?.date);
       const dateStr = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
       html += `
         <div style="background:var(--sf);border:1px solid var(--b1);border-radius:var(--radius);padding:14px;animation:slideup .3s ease">
           <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:10px">
             <div style="flex:1">
-              <div style="font-size:13px;color:var(--t1);line-height:1.6;word-break:break-word">${note.text.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+              <div style="font-size:13px;color:var(--t1);line-height:1.6;word-break:break-word">${esc(note?.text)}</div>
               <div style="font-size:10px;color:var(--t3);margin-top:8px">${dateStr}</div>
             </div>
             <button onclick="deleteNote(${noteIdx})" style="background:none;border:none;color:#EF4444;cursor:pointer;font-size:16px;padding:4px 8px;flex-shrink:0">✕</button>

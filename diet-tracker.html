@@ -109,12 +109,6 @@ body.light #nav{box-shadow:0 -1px 8px rgba(0,0,0,.08)}
 
 /* ── MAIN ── */
 #app{display:none}
-#demo-banner{display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(245,158,11,.14);border-bottom:1px solid rgba(245,158,11,.35);color:var(--t1);font-size:12px;line-height:1.4}
-#demo-banner b{font-weight:700}
-#demo-banner span{flex:1}
-#demo-banner button{flex:none;background:none;border:none;color:var(--t2);font-size:16px;line-height:1;padding:6px;cursor:pointer;border-radius:8px}
-#demo-banner button:focus-visible{outline:2px solid #F59E0B}
-#demo-banner.hidden{display:none}
 #app.active{display:block}
 #view{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 
@@ -377,12 +371,6 @@ body.light .sheet{box-shadow:0 -8px 40px rgba(0,0,0,.12)}
 </head>
 <body>
 
-<!-- DEMO NOTICE -->
-<div id="demo-banner" role="note">
-  <span><b>Demo app.</b> There is no login, so anyone with the link can see and change this data. Don't enter real personal or health information.</span>
-  <button type="button" aria-label="Dismiss demo notice" onclick="dismissDemoBanner()">✕</button>
-</div>
-
 <!-- SETUP SCREEN -->
 <div id="setup">
 <div class="setup-card">
@@ -400,8 +388,8 @@ body.light .sheet{box-shadow:0 -8px 40px rgba(0,0,0,.12)}
   created_at timestamptz default now()
 );
 alter table diet_data enable row level security;
-create policy "allow all" on diet_data
-  for all using (true) with check (true);</div>
+revoke all on diet_data from anon;</div>
+      <div class="setup-step">Then run <code>supabase/migrations/20261206000000_owner_only_diet_data.sql</code> from the repository (owner-only access). Never add an "allow all" policy.</div>
       <div class="setup-step"><strong>3.</strong> Come back here and complete your profile below</div>
     </div>
   </details>
@@ -669,6 +657,8 @@ if (!window.__ENV?.SUPABASE_URL || !window.__ENV?.SUPABASE_KEY) {
   document.write('<script src="config.js"><\\/script>');
 }
 </script>
+<script src="/auth-client.js"></script>
+<script src="/auth-gate.js"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
@@ -692,17 +682,19 @@ function esc(v) {
 function sid(v) { return String(v ?? '').replace(/[^A-Za-z0-9_-]/g, ''); }
 
 const DTABLE = SB_URL + '/rest/v1/diet_data';
-const DH = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
+// AppAuthGate.fetch adds the public apikey and the signed-in owner's JWT (auth-gate.js / auth-client.js).
+// Rows are owner-only via RLS (supabase/migrations/); owner_id is filled in by the database default.
+const DH = { 'Content-Type': 'application/json' };
 
 const DB = {
   async get(id) {
-    const r = await fetch(`${DTABLE}?id=eq.${encodeURIComponent(id)}&select=data`, { headers: DH });
+    const r = await AppAuthGate.fetch(`${DTABLE}?id=eq.${encodeURIComponent(id)}&select=data`, { headers: DH });
     if (!r.ok) throw new Error(r.status);
     const rows = await r.json();
     return rows.length ? rows[0].data : null;
   },
   async set(id, data) {
-    const r = await fetch(DTABLE, {
+    const r = await AppAuthGate.fetch(DTABLE, {
       method: 'POST',
       headers: { ...DH, 'Prefer': 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({ id, data })
@@ -710,21 +702,21 @@ const DB = {
     if (!r.ok) throw new Error(r.status);
   },
   async delete(id) {
-    const r = await fetch(`${DTABLE}?id=eq.${encodeURIComponent(id)}`, {
+    const r = await AppAuthGate.fetch(`${DTABLE}?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: DH
     });
     if (!r.ok) throw new Error(r.status);
   },
   async deleteAll(prefix) {
-    const r = await fetch(`${DTABLE}?id=like.${encodeURIComponent(prefix + '*')}`, {
+    const r = await AppAuthGate.fetch(`${DTABLE}?id=like.${encodeURIComponent(prefix + '*')}`, {
       method: 'DELETE',
       headers: DH
     });
     if (!r.ok) throw new Error(r.status);
   },
   async getAll(prefix) {
-    const r = await fetch(`${DTABLE}?id=like.${encodeURIComponent(prefix + '*')}&select=id,data&order=created_at.desc`, { headers: DH });
+    const r = await AppAuthGate.fetch(`${DTABLE}?id=like.${encodeURIComponent(prefix + '*')}&select=id,data&order=created_at.desc`, { headers: DH });
     if (!r.ok) throw new Error(r.status);
     return await r.json();
   }
@@ -8806,6 +8798,10 @@ function renderSettings() {
     <div class="settings-section">
       <div class="settings-section-title">${T('dangerZone')}</div>
       <button class="btn-danger" style="width:100%" onclick="resetProfile()">${T('resetButton')}</button>
+    </div>
+
+    <div class="settings-section">
+      <button class="btn-ghost" id="sign-out-btn" style="width:100%" onclick="AppAuthGate.signOut()">🔒 Sign out</button>
     </div>`;
 }
 
@@ -9175,15 +9171,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// Demo notice: this build has no authentication and the Supabase anon key is public by design,
-// so diet_data must not hold real data. Real protection needs Supabase Auth + RLS (see SECURITY.md).
-function dismissDemoBanner() {
-  document.getElementById('demo-banner').classList.add('hidden');
-  try { sessionStorage.setItem('demo-banner-dismissed', '1'); } catch (_) {}
-}
-try { if (sessionStorage.getItem('demo-banner-dismissed') === '1') document.getElementById('demo-banner').classList.add('hidden'); } catch (_) {}
-
-init();
+// Nothing is read from the database until the owner has signed in (auth-gate.js).
+AppAuthGate.start({ title: 'Diet Tracker', sessionKey: 'diet-tracker-auth-v1', supabaseUrl: SB_URL, supabaseKey: SB_KEY }).then(() => init());
 </script>
 </body>
 </html>

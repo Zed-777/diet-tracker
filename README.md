@@ -2,7 +2,7 @@
 
 A stable meal tracking application with personalized nutrition planning, progress analytics, and offline support.
 
-> **Demo / learning project.** This build has no login. Every visitor uses the same public Supabase anon key and the table policy below allows all access, so anyone with the link can read, change or delete the data. Don't enter real personal or health information. Moving to Supabase Auth with per-user RLS is the next milestone (see [Security Considerations](#security-considerations)).
+> **Sign-in required.** One owner account (Supabase Auth, email + password, sign-ups disabled). Data is owner-only through row-level security once [the owner-only migration](supabase/migrations/20261206000000_owner_only_diet_data.sql) has run; until then the table is still open to anyone with the public key. Setup order: [SECURITY_FIXES.md](SECURITY_FIXES.md).
 
 ## ✨ Features
 
@@ -40,12 +40,12 @@ CREATE TABLE diet_data (
 );
 
 ALTER TABLE diet_data ENABLE ROW LEVEL SECURITY;
-
--- DEMO ONLY: this policy lets anyone holding the public anon key read, write and delete every row.
--- Use it only with test data. For real data, add Supabase Auth and user-scoped policies (see Security Considerations).
-CREATE POLICY "allow all" ON diet_data
-  FOR ALL USING (true) WITH CHECK (true);
+REVOKE ALL ON diet_data FROM anon;
 ```
+
+Then create the owner account (sign-ups OFF) and run
+[`supabase/migrations/20261206000000_owner_only_diet_data.sql`](supabase/migrations/20261206000000_owner_only_diet_data.sql)
+as described in [SECURITY_FIXES.md](SECURITY_FIXES.md). Never add an "allow all" policy.
 
 ### 2. Configure Cloudflare Environment Variables
 
@@ -124,7 +124,8 @@ Once deployed, visit your Cloudflare Pages deployment URL. The app should:
 
 ## 🔐 Security
 
-- ⚠️ **No authentication (demo)** — the anon key is public by design and the demo policy allows all access, so the data is effectively public
+- ✅ **Owner sign-in** — Supabase email + password (`auth-client.js`, `auth-gate.js`); every database request carries the owner's JWT; owner-only RLS via `supabase/migrations/` (see [SECURITY_FIXES.md](SECURITY_FIXES.md))
+- ✅ **`/api/env`** refuses service-role/secret keys and is never cached; tests: `npm test`
 - ✅ **No hardcoded secrets** — config injected at runtime; only the public URL and anon key are ever sent to the browser
 - ✅ **Output encoding** — saved meal names, notes, templates, weights and profile fields are HTML-escaped before rendering; ids and dates are sanitised before use in inline handlers
 - ✅ **Security headers** — `_headers` sets a Content-Security-Policy, frame, referrer and permissions policies
@@ -350,14 +351,10 @@ Edit the `CALC.macros()` function to change protein/carb/fat ratios per goal.
 
 2. **Enable Row-Level Security (RLS)**
 
-   ```sql
-   create policy "Users can only read/write their own data" on diet_data
-     for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-   ```
+   Done by `supabase/migrations/20261206000000_owner_only_diet_data.sql`: `owner_id = auth.uid()` policies for the signed-in owner.
 
 3. **Restrict Anon Role**
-   - Limit to read-only or disable entirely
-   - Use authenticated users only
+   - The same migration revokes all access from `anon`
 
 4. **Environment variables**
    - Store Supabase credentials in Netlify/Cloudflare environment variables

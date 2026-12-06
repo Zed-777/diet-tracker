@@ -50,16 +50,14 @@ Credentials never visible in network tab, console, or git history
 
 ---
 
-## Current Access Model (demo)
+## Current Access Model: one owner account
 
-**This build has no authentication, so the data is not protected.**
-
-- `/api/env` sends the Supabase project URL and **anon key** to every visitor. These are public by design and visible in the browser's Network tab. They are not secrets.
-- The app reads, writes and deletes `diet_data` with that anon key, and the demo policy (`allow all`) permits it. Anyone holding the key can do the same from outside the app.
-- Treat everything in `diet_data` as public. Do not store real personal or health information.
-
-**Target model:** Supabase Auth with a `user_id` column and policies such as
-`using (auth.uid() = user_id) with check (auth.uid() = user_id)`, and no direct table access for the anon role.
+- `/api/env` sends the Supabase project URL and **anon key** to every visitor. These are public by design and visible in the browser's Network tab. `/api/env` refuses to serve a service-role or secret key and is never cached.
+- The app shows a sign-in screen first (`auth-gate.js`, `auth-client.js`, adapted from job-tracker). Nothing is read before sign-in, and every request carries the owner's JWT.
+- `supabase/migrations/20261206000000_owner_only_diet_data.sql` adds `owner_id` (default `auth.uid()`), makes the primary key `(owner_id, id)`, drops the old "allow all" policy, revokes all access from `anon`, and allows each signed-in user only their own rows.
+- Sign-ups must be disabled in Supabase (Authentication → Sign In / Providers).
+- The data is only protected after the migration has run. See [SECURITY_FIXES.md](SECURITY_FIXES.md) for the order of steps.
+- The sign-in session (tokens, never the password) is kept in `sessionStorage`, or in `localStorage` when "Keep me signed in on this device" is ticked. Signing out removes it.
 
 ## What Is Protected
 
@@ -108,7 +106,7 @@ Thumbs.db
 - ✅ HTTPS-only (Cloudflare Pages enforces this)
 - ✅ Proper .gitignore excludes sensitive files
 - ✅ Local development uses gitignored config.js
-- ⚠️ No authentication or per-user RLS yet (demo)
+- ✅ Owner sign-in; owner-only RLS once the migration has run
 
 ### Deployment Safety
 
@@ -117,15 +115,15 @@ Thumbs.db
 3. `/api/env` endpoint serves credentials at runtime
 4. Browser loads, app calls `window.__ENV` (secure injection)
 5. App makes authenticated requests using injected credentials
-6. The anon key is visible in the Network tab by design; access control must come from Auth + RLS
+6. The anon key is visible in the Network tab by design; access control comes from the owner sign-in + owner-only RLS
 
 ### Data Protection
 
 - All requests use HTTPS (Cloudflare)
 - Requests to Supabase use HTTPS
-- The anon key is sent in the `apikey` and `Authorization` headers on every request (public by design)
+- The anon key is sent in the `apikey` header and the owner's JWT in the `Authorization` header on every request
 - Supabase encrypts data at rest
-- RLS is enabled, but the demo policy allows all access; user-scoped policies are the next milestone
+- RLS is enabled with owner-only policies after the 2026-12-06 migration
 
 ---
 
@@ -182,10 +180,10 @@ This repository is designed to be **safe to fork and copy**:
 - Deploy their own version with their own Supabase/Cloudflare
 
 **Be aware:**
-- With the demo policy, anyone with your deployment's URL can read and change its `diet_data`
+- Until the owner-only migration has run, anyone with your deployment's URL can read and change its `diet_data`
 - Forks can't reach your database unless you give them your URL and key, but your live site hands both to every visitor
 
 ---
 
-**Last Updated:** November 7, 2026  
-**Status:** ⚠️ Demo: no authentication. Output encoding and security headers in place; Auth + RLS pending
+**Last Updated:** December 6, 2026  
+**Status:** Owner sign-in, output encoding and security headers in place; owner-only RLS migration ready to apply (SECURITY_FIXES.md)
